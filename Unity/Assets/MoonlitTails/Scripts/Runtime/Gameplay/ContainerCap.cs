@@ -65,7 +65,7 @@ namespace MoonlitTails.Gameplay
             pendingRelease = null;
             if (grab.isSelected) yield break;
             var v = allowSnap ? DrinkContainer.FindNeedingCap(GameVisuals.WorldBounds(transform).center, reach) : null;
-            if (v) PutOn(v);
+            if (v && (BartenderTraining.Guide == null || BartenderTraining.Guide.AllowCap)) PutOn(v);
             else body.isKinematic = false;   // it was grabbed off a vessel while kinematic, and XRI restored that
         }
 

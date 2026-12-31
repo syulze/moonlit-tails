@@ -262,6 +262,8 @@ namespace MoonlitTails.Gameplay
             return null;
         }
 
+        internal GiftItem MiddleGift => FindGift(serveSpot);
+
         /// <summary>The gift standing on (or right next to) this coaster, not held, or null.</summary>
         GiftItem FindGift(Transform spot)
         {
@@ -371,6 +373,7 @@ namespace MoonlitTails.Gameplay
         {
             // not while switched off (Start does that when a reference is missing); one ring = one serve, even if two inputs fire
             if (!isActiveAndEnabled || Time.time < serveCooldownUntil) return;
+            if (game && game.Training && !game.Training.CanRing()) return;
             serveCooldownUntil = Time.time + 0.5f;
             BarAudio.PlayBell();
             if (game) game.BellRinging();

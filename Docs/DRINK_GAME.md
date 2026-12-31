@@ -4,7 +4,7 @@ How drinks are made in Moonlit Tails, the rules as the team agreed them, and whe
 
 ## Playing it
 
-Press Play in `MoonlitBar_VR.unity`. The game runs from the `Drink Game` object in the scene.
+Builds start in `MainMenu.unity`, seated at the owner's computer. Aim a hand or controller at the monitor and pinch or select **Play** to enter the bar. **Quit** opens a confirmation with **Cancel** and **Quit**. Settings and Tutorial are disabled for now. To skip the menu in the Editor, press Play in `MoonlitBar_VR.unity`. The game runs from the `Drink Game` object in that scene.
 
 **The game runs in days, and follows the characters' scripts.** Four characters come in: Cloudy, Ember, Sabre and Vex. Each has a story file (see [Story scripts](#story-scripts)) that says on which days they come in, in which place in the queue, what they say and which drink they ask for. On Day 1 Ember comes in first, then Sabre, then Cloudy and Vex together. A character walks in from the door to the bar, says their line and orders; they stay until they get a drink they'll take, then pay, say their after-drink line and walk out, and the next one comes in. A drink that's too far off never sends them away: they say what's off and keep waiting. After the day's last customer the bar fades to black and a panel shows the day's takings, with a store; the next day starts when you press **Next day** (see [Between days](#between-days)). After the last scripted day (Day 5) the bar stays open: every character comes in once a day and orders a random drink.
 

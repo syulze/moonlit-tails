@@ -36,7 +36,7 @@ namespace MoonlitTails.Gameplay
     /// It lives on the "Drink Game" object in the scene; the customers, their tickets, the serve panel and the reset
     /// button are set on it in the Inspector. The props carry their own gameplay components, set in their prefabs.
     /// </summary>
-    public class DrinkGame : MonoBehaviour
+    public partial class DrinkGame : MonoBehaviour
     {
         /// <summary>A customer: who they are, their character model, and which ticket on the rail is theirs.</summary>
         [Serializable]
@@ -228,7 +228,8 @@ namespace MoonlitTails.Gameplay
         /// <summary>Coins earned so far, over all days.</summary>
         public int Money { get; private set; }
         /// <summary>The day being played, from 1 (0 with no story and no days).</summary>
-        public int DayNumber => HasStory || days.Count > 0 ? dayIndex + 1 : 0;
+        public int DayNumber => Training ? 0 : HasStory || days.Count > 0 ? dayIndex + 1 : 0;
+        internal BartenderTraining Training { get; private set; }
         /// <summary>The day after this one (without a story the last day repeats).</summary>
         public int NextDayNumber => HasStory ? dayIndex + 2 : days.Count > 0 ? Mathf.Min(dayIndex + 1, days.Count - 1) + 1 : 0;
         public DayBreak DayBreakScreen => dayBreakScreen;
@@ -303,6 +304,8 @@ namespace MoonlitTails.Gameplay
         // ------------------------------------------------------------------ start
         void Start()
         {
+            MainMenu.RestoreView(this);
+            HandHomeButton.Create(hands);
             rng = new System.Random();
             wave.Hands = hands;
             if (subtitles != Subtitles.Mode.Off) subtitleBar = Subtitles.Create(subtitles);
@@ -338,12 +341,27 @@ namespace MoonlitTails.Gameplay
             foreach (var t in sideBySideTickets) TicketLabel(t);
             TicketLabel(middleTicket);
 
-            LoadStory();
-            if (!HasStory)
+            Training = BartenderTraining.Active;
+            if (Training)
+            {
+                Training.Configure(this);
+                ServedCount = DayServed = Training.DrinksDone;
+                Money = DayCoins = ServedCount * BartenderTraining.Tip;
+                if (Training.ReturningWithGift)
+                {
+                    var item = dayBreakScreen.Items[0];
+                    Spend(item.price);
+                    WrapGift(0, item.name, item.thanks, item.model);
+                    RefreshGiftShelf();
+                }
+            }
+            else LoadStory();
+            if (!HasStory && !Training)
                 for (int d = 0; d < days.Count; d++)
                     if (days[d].customers.Length == 0 || days[d].customers.Any(i => i < 0 || i >= states.Count))
                     { Debug.LogError($"[Moonlit] {name}: Day {d + 1} needs customers, each a number from 0 to {states.Count - 1}", this); ordersEnabled = false; }
-            PlanDay();
+            if (!Training && HasStory) StartStorySession();
+            else PlanDay();
 
             phaseUntil = Time.time + nextCustomerDelay;
             if (walkPath.Length > 0 && walkPath[walkPath.Length - 1])
@@ -433,7 +451,11 @@ namespace MoonlitTails.Gameplay
             if (on) resetButton.selectEntered.AddListener(OnResetPressed); else resetButton.selectEntered.RemoveListener(OnResetPressed);
         }
 
-        void OnResetPressed(SelectEnterEventArgs _) => ResetAllProps();
+        void OnResetPressed(SelectEnterEventArgs _)
+        {
+            if (Training) Training.ResetStep();
+            else ResetAllProps();
+        }
 
         int lastResetAudioFrame = -1;
 
@@ -459,7 +481,7 @@ namespace MoonlitTails.Gameplay
         // ------------------------------------------------------------------ every frame
         void Update()
         {
-            if (keyboardReset && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame) ResetAllProps();
+            if (keyboardReset && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame) OnResetPressed(null);
             for (int i = 0; i < PropRespawn.All.Count; i++)
             {
                 PropRespawn.All[i].CheckLost();
@@ -487,6 +509,13 @@ namespace MoonlitTails.Gameplay
         void PlanDay()
         {
             todaysGroups = new List<List<(int, int)>>();
+            if (Training)
+            {
+                int count = Training.ReturningWithGift ? 1 : 3 - ServedCount;
+                for (int i = 0; i < count; i++) todaysGroups.Add(new List<(int, int)> { (0, -1) });
+                if (count == 0) EndDay();
+                return;
+            }
             if (HasStory && dayIndex < schedule.Days.Count)
             {
                 foreach (var group in schedule.Days[dayIndex])
@@ -516,6 +545,7 @@ namespace MoonlitTails.Gameplay
         void EndDay()
         {
             Phase = Visit.DayOver;
+            SaveCheckpoint();
             BarAudio.DayEnded();
             if (dayBreakScreen) { dayBreakScreen.Open(this); return; }
             phaseUntil = Time.time + dayBreak;
@@ -531,7 +561,7 @@ namespace MoonlitTails.Gameplay
         /// <summary>Ends the day now: the customers in the bar (if any) leave without their drinks. For tests and the demo.</summary>
         public void EndDayNow()
         {
-            if ((!HasStory && days.Count == 0) || Phase == Visit.DayOver) return;
+            if ((!Training && !HasStory && days.Count == 0) || Phase == Visit.DayOver) return;
             foreach (int i in party)
             {
                 var c = states[i];
@@ -653,13 +683,14 @@ namespace MoonlitTails.Gameplay
 
         void NextDay()
         {
-            dayIndex = HasStory ? dayIndex + 1 : Mathf.Min(dayIndex + 1, Mathf.Max(0, days.Count - 1));   // without a story the last day repeats
+            if (!Training) dayIndex = HasStory ? dayIndex + 1 : Mathf.Min(dayIndex + 1, Mathf.Max(0, days.Count - 1));   // without a story the last day repeats
             visitIndex = 0;
             DayCoins = DayServed = 0;
             orderedToday.Clear();
             RefreshGiftShelf();
             PlanDay();
             Phase = Visit.Away;
+            SaveCheckpoint();
             phaseUntil = Time.time + nextCustomerDelay;
             BarAudio.DayBegan();
         }
@@ -816,6 +847,14 @@ namespace MoonlitTails.Gameplay
             if (Phase == Visit.WalkingIn) Phase = Visit.AtBar;
             ClearOrder(c);
             c.Missed = false;
+            if (Training)
+            {
+                var lesson = Training.Order();
+                if (lesson != null) SetOrder(seat, lesson);
+                c.OrderLine = lesson == null ? "" : $"<color=#FFE699>{lesson.Name}</color>";
+                Speak(seat, Training.Greeting, GameVisuals.Ink, 0f, c.OrderLine);
+                return;
+            }
             int tip = pay.RollTip(rng);
 
             if (c.Visit != null) { OrderFromScript(seat, tip); return; }
@@ -1353,7 +1392,7 @@ namespace MoonlitTails.Gameplay
             string detail = miss == Mismatch.None ? "" : Explain(order, drink, miss);
             string what = string.IsNullOrEmpty(detail) ? "" : "\n<size=75%>" + detail + "</size>";
             string points = penalties == 1 ? "1 penalty" : $"{penalties} penalties";
-            if (pay.Accepts(penalties))
+            if (Training ? penalties == 0 : pay.Accepts(penalties))
             {
                 int coins = pay.Pay(order.Tip, penalties) + TipBonus;
                 ServedCount++;
@@ -1434,6 +1473,7 @@ namespace MoonlitTails.Gameplay
                 reading = Mathf.Max(reading, left + 1f);
             }
             Phase = Visit.Served;
+            SaveCheckpoint();
             phaseUntil = Time.time + Mathf.Max(longest, reading);
         }
 

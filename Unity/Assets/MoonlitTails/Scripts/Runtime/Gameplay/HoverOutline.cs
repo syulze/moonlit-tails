@@ -156,6 +156,7 @@ namespace MoonlitTails.Gameplay
                 }
             }
 
+            if (BartenderTraining.Active) BartenderTraining.Active.AddHighlights(hovered);
             if (hovered.Count == 0) return;
 
             SyncMaterials();

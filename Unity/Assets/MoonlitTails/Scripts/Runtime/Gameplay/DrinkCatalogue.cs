@@ -147,6 +147,7 @@ namespace MoonlitTails.Gameplay
                     sectionIndex = s;
                     pageIndex = i / RecipesPerPage;
                     Redraw();
+                    if (game.Training) game.Training.RecipeOpened(cur.Name);
                     return true;
                 }
             }

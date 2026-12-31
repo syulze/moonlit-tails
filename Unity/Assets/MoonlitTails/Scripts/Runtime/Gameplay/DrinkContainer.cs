@@ -226,6 +226,8 @@ namespace MoonlitTails.Gameplay
         // ------------------------------------------------------------------ receiving
         public bool ReceiveIngredient(Ingredient ingredient, out string message)
         {
+            if (BartenderTraining.Guide is { } guide && !guide.AllowIngredient(this, ingredient))
+            { message = guide.Correction(); return false; }
             if (IsGlass)
             {
                 message = "Make it in the Stir Cup or Shake Mixer first";
@@ -282,6 +284,8 @@ namespace MoonlitTails.Gameplay
 
         public bool AddIce(out string message)
         {
+            if (BartenderTraining.Guide is { } guide && !guide.AllowIce(this))
+            { message = guide.Correction(); return false; }
             if (!IsGlass) { message = "Ice goes in the glass"; return false; }
             if (Cold) { message = "Already has ice"; return false; }
             Cold = true;
@@ -292,6 +296,8 @@ namespace MoonlitTails.Gameplay
 
         public void AttachGarnish(Garnish g)
         {
+            if (BartenderTraining.Guide is { } guide && !guide.AllowGarnish(this, g))
+            { guide.Correction(); return; }
             if (Garnish && Garnish != g) Garnish.Detach(true);
             Garnish = g;
             Vector3 side = Vector3.Cross(Vector3.up, transform.right).normalized;
@@ -322,6 +328,8 @@ namespace MoonlitTails.Gameplay
 
         public bool TryAdjust(Taste delta, out string message)
         {
+            if (BartenderTraining.Guide is { } guide && !guide.AllowAdjustment(this, delta))
+            { message = guide.Correction(); return false; }
             if (!IsGlass || IsEmpty) { message = "Nothing to adjust"; return false; }
             var next = adjust + delta;
             int allowed = Finishing.AdjustmentPoints(Method);
@@ -336,6 +344,7 @@ namespace MoonlitTails.Gameplay
         public void TryMix(MixMethod method)
         {
             if (IsGlass || parts.Count < 2) return;
+            if (BartenderTraining.Guide is { } guide && !guide.AllowMix(this, method)) return;
             if (method == MixMethod.Shake && needsCap && !Capped)
             {
                 BarAudio.PlayError();
@@ -419,6 +428,8 @@ namespace MoonlitTails.Gameplay
 
         public override bool PourInto(DrinkContainer target, out string message)
         {
+            if (BartenderTraining.Guide is { } guide && !guide.AllowTransfer(this, target))
+            { message = guide.Correction(); return false; }
             if (IsGlass) { message = "Serve the glass at the serve spot"; return false; }
             if (parts.Count != 1) { message = "Mix it first"; return false; }
             var drink = parts[0];
@@ -448,6 +459,7 @@ namespace MoonlitTails.Gameplay
         public override void Dump()
         {
             if (IsEmpty && !Cold && !Garnish) return;
+            if (BartenderTraining.Guide is { } guide) { guide.Correction(); return; }
             Mishaps.Report(transform.position, "spill");
             Clear();
             Label.Flash("Emptied", GameVisuals.Ink, 1.5f);

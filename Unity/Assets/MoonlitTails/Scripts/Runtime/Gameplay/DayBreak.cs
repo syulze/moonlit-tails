@@ -82,6 +82,7 @@ namespace MoonlitTails.Gameplay
         /// <summary>True while fading in or out: the buttons do nothing.</summary>
         public bool Busy { get; private set; }
         public IReadOnlyList<Item> Items => items;
+        internal void TrainingStock(Item gift) => items = new List<Item> { gift };
         public XRBaseInteractable StoreButton => storeButton;
         public XRBaseInteractable NextDayButton => nextDayButton;
         public XRBaseInteractable BackButton => backButton;
@@ -172,6 +173,7 @@ namespace MoonlitTails.Gameplay
         public void NextDay()
         {
             if (Current == Page.Closed || Busy) return;
+            if (game && game.Training && !game.Training.LeaveShop()) return;
             StartCoroutine(CloseRoutine());
         }
 
@@ -310,6 +312,18 @@ namespace MoonlitTails.Gameplay
         void DrawSummary()
         {
             if (!game) return;
+            if (game.Training)
+            {
+                bool done = game.Training.Finished;
+                summaryTitle.text = done ? "Training complete!" : "Day 0   /   Three perfect drinks";
+                summaryBody.text = done
+                    ? "You delivered the gift!\nIn the story, a matching gift doubles that customer's tip.\nYour first shift starts with a fresh purse."
+                    : $"Training coins: {game.Money}\nOpen the store and buy the practice gift for {game.Seats[0].DisplayName}.";
+                storeButton.gameObject.SetActive(!done);
+                nextDayButton.gameObject.SetActive(done);
+                if (done) nextDayButton.GetComponentInChildren<TMP_Text>(true).text = DrinkGame.HasCheckpoint ? "Main Menu" : "Start Day 1";
+                return;
+            }
             summaryTitle.text = $"{GameVisuals.MoonIcon} <b>Day {game.DayNumber} is over</b>";
             var lines = new List<string>
             {
@@ -326,6 +340,12 @@ namespace MoonlitTails.Gameplay
         void DrawStore()
         {
             if (!game) return;
+            if (game.Training)
+            {
+                backButton.gameObject.SetActive(false);
+                storeNextDayButton.gameObject.SetActive(game.GiftWaiting(0));
+                storeNextDayButton.GetComponentInChildren<TMP_Text>(true).text = "Return to bar";
+            }
             storeTitle.text = $"<b>Store</b>   <size=80%>you have {GameVisuals.CoinIcon} <b>{game.Money}</b></size>";
             PickShown();
             for (int r = 0; r < rows.Count; r++)
@@ -438,7 +458,7 @@ namespace MoonlitTails.Gameplay
         Stock State(int i)
         {
             var item = items[i];
-            if (item.effect == Effect.TipJar && bought.Contains(i)) return Stock.Owned;
+            if (item.effect == Effect.TipJar && (bought.Contains(i) || game.TipBonus > 0)) return Stock.Owned;
             if (item.effect == Effect.Gift && game.GiftWaiting(item.forCustomer)) return Stock.Wrapped;
             if (item.effect == Effect.Gift && game.GiftTooLate(item.forCustomer)) return Stock.TooLate;
             return game.Money < item.price ? Stock.TooDear : Stock.ForSale;
@@ -465,6 +485,7 @@ namespace MoonlitTails.Gameplay
             if (!game.Spend(item.price)) return false;
             if (item.effect == Effect.Gift) game.WrapGift(item.forCustomer, item.name, item.thanks, ModelKey(item));
             else { game.AddTipBonus(item.tipBonus); bought.Add(i); }
+            game.SaveCheckpoint();
             BarAudio.PlayShopPurchase();
             DrawStore();
             return true;
